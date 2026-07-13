@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log Sentinel — mini-SIEM</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2230; --line:#2a3140;
+    --ink:#e6edf3; --muted:#8b98a8; --accent:#3b82f6;
+    --high:#f85149; --high-bg:#2d1214;
+    --med:#d29922;  --med-bg:#2a2210;
+    --low:#3fb950;  --low-bg:#12261a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);padding:32px 20px;
+    font-family:-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5;
+    display:flex;justify-content:center}
+  main{width:100%;max-width:940px}
+  .top{display:flex;align-items:baseline;gap:12px;margin-bottom:4px}
+  h1{font-size:24px;font-weight:700;letter-spacing:-.02em}
+  .tag{font-family:ui-monospace,Consolas,monospace;font-size:11px;
+    color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:2px 7px}
+  .lede{color:var(--muted);font-size:14px;margin-bottom:24px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:18px;margin-bottom:18px}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:8px}
+  textarea{width:100%;min-height:120px;background:var(--bg);color:var(--ink);
+    border:1px solid var(--line);border-radius:8px;padding:12px;
+    font-family:ui-monospace,Consolas,monospace;font-size:12px;resize:vertical}
+  textarea:focus,input:focus{outline:2px solid var(--accent);border-color:transparent}
+  .row{display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  input[type=file]{color:var(--muted);font-size:13px}
+  button{background:var(--accent);color:#fff;border:0;border-radius:7px;
+    padding:10px 20px;font-size:14px;font-weight:600;cursor:pointer}
+  button:hover{filter:brightness(1.1)}
+  .samples a{display:inline-block;font-family:ui-monospace,monospace;font-size:12px;
+    color:var(--accent);text-decoration:none;border:1px solid var(--line);
+    border-radius:6px;padding:5px 10px;margin:2px 4px 2px 0}
+  .samples a:hover{background:var(--panel2)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .stat .n{font-size:26px;font-weight:700;font-family:ui-monospace,monospace}
+  .stat .l{font-size:12px;color:var(--muted);margin-top:2px}
+  .stat.high .n{color:var(--high)} .stat.med .n{color:var(--med)}
+
+  /* timeline chart */
+  .chart{display:flex;align-items:flex-end;gap:3px;height:110px;
+    padding:8px 0;border-bottom:1px solid var(--line)}
+  .bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;
+    gap:1px;min-width:0;position:relative}
+  .bar .fail{background:var(--high);border-radius:2px 2px 0 0}
+  .bar .other{background:var(--accent);opacity:.55}
+  .bar .ok{background:var(--low);opacity:.75;border-radius:0 0 2px 2px}
+  .bar:hover .fail,.bar:hover .other,.bar:hover .ok{filter:brightness(1.5)}
+  .bar .tip{display:none;position:absolute;bottom:100%;left:50%;
+    transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);
+    border-radius:6px;padding:5px 8px;font-size:11px;white-space:nowrap;z-index:5;
+    font-family:ui-monospace,monospace}
+  .bar:hover .tip{display:block}
+  .xaxis{display:flex;justify-content:space-between;font-size:10px;
+    color:var(--muted);font-family:ui-monospace,monospace;margin-top:6px}
+  .legend{display:flex;gap:14px;font-size:11px;color:var(--muted);margin-top:10px}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
+
+  .alert{border-left:4px solid var(--line);background:var(--panel);
+    border-radius:0 8px 8px 0;padding:12px 16px;margin-bottom:10px;
+    display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+  .alert.high{border-left-color:var(--high);background:var(--high-bg)}
+  .alert.medium{border-left-color:var(--med);background:var(--med-bg)}
+  .alert.low{border-left-color:var(--low);background:var(--low-bg)}
+  .alert .rule{font-weight:700;font-size:14px}
+  .alert .detail{color:var(--muted);font-size:13px;margin-top:2px}
+  .alert .mitre{margin-top:6px}
+  .alert .mitre a{font-family:ui-monospace,monospace;font-size:11px;
+    color:var(--accent);text-decoration:none;border:1px solid var(--line);
+    border-radius:5px;padding:2px 7px;background:var(--bg)}
+  .alert .mitre a:hover{background:var(--panel2)}
+  .alert .ip{font-family:ui-monospace,monospace;font-size:12px;color:var(--ink);
+    background:var(--bg);border:1px solid var(--line);border-radius:5px;
+    padding:2px 7px;white-space:nowrap}
+  .sev{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;
+    padding:2px 8px;border-radius:20px}
+  .sev.high{background:var(--high);color:#fff}
+  .sev.medium{background:var(--med);color:#000}
+  .sev.low{background:var(--low);color:#000}
+  h2{font-size:15px;margin:22px 0 12px;display:flex;align-items:center;
+    justify-content:space-between;gap:8px}
+  h2 .exports a{font-size:11px;font-weight:600;color:var(--accent);
+    text-decoration:none;border:1px solid var(--line);border-radius:6px;
+    padding:4px 9px;margin-left:6px}
+  h2 .exports a:hover{background:var(--panel2)}
+  .clean{color:var(--low);font-size:14px;padding:8px 0}
+  .err{background:var(--high-bg);border:1px solid var(--high);color:var(--high);
+    border-radius:8px;padding:12px 16px;font-size:14px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-size:11px;color:var(--muted);text-transform:uppercase;
+    letter-spacing:.06em;padding:6px 8px;border-bottom:1px solid var(--line)}
+  td{padding:7px 8px;border-bottom:1px solid var(--line)}
+  td.ip,td.mono{font-family:ui-monospace,monospace;color:var(--muted)}
+  td.count{text-align:right;font-family:ui-monospace,monospace}
+  td a{color:var(--accent);text-decoration:none;font-family:ui-monospace,monospace}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>Log Sentinel</h1><span class="tag">mini-SIEM</span></div>
+  <p class="lede">Analyse an SSH auth log, a web access log, or a Windows Security
+     event log. Sentinel flags brute force, password spraying, account lockouts,
+     scanners and credential probes — every alert mapped to MITRE ATT&amp;CK.</p>
+
+  <div class="card">
+    <form method="POST" action="/" enctype="multipart/form-data">
+      <label>Paste log lines</label>
+      <textarea name="logtext" placeholder="Jul 13 02:11:43 web01 sshd[1042]: Failed password for root from 203.0.113.66 port 51122 ssh2&#10;203.0.113.99 - - [13/Jul/2026:02:40:03 +0000] &quot;GET /wp-login.php HTTP/1.1&quot; 404 153 &quot;-&quot; &quot;sqlmap/1.7&quot;&#10;TimeCreated,EventID,AccountName,IpAddress,Computer">{{ request.form.logtext or '' }}</textarea>
+      <div class="row">
+        <input type="file" name="logfile" accept=".log,.txt,.csv">
+        <button type="submit">Analyse</button>
+      </div>
+    </form>
+    {% if samples %}
+    <div class="row samples">
+      <span style="color:var(--muted);font-size:13px">Or try a sample:</span>
+      {% for s in samples %}<a href="/sample/{{ s }}">{{ s }}</a>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  {% if result %}
+    {% if result.error %}
+      <div class="err">{{ result.error }}</div>
+    {% else %}
+      <div class="stats">
+        <div class="stat"><div class="n">{{ result.event_count }}</div>
+          <div class="l">events parsed ({{ result.format }})</div></div>
+        <div class="stat"><div class="n">{{ result.unique_ips }}</div>
+          <div class="l">unique IPs</div></div>
+        <div class="stat high"><div class="n">{{ result.severity_counts.high or 0 }}</div>
+          <div class="l">high alerts</div></div>
+        <div class="stat med"><div class="n">{{ result.severity_counts.medium or 0 }}</div>
+          <div class="l">medium alerts</div></div>
+      </div>
+
+      {% if result.timeline %}
+      {% set peak = result.timeline | map(attribute='total') | max %}
+      <div class="card">
+        <label>Event timeline</label>
+        <div class="chart">
+          {% for b in result.timeline %}
+          {% set other = b.total - b.failed - b.ok %}
+          <div class="bar">
+            <div class="tip">{{ b.label }} — {{ b.total }} events
+              {%- if b.failed %}, {{ b.failed }} failed{% endif %}
+              {%- if b.ok %}, {{ b.ok }} ok{% endif %}</div>
+            {% if b.failed %}<div class="fail"
+              style="height:{{ (b.failed / peak * 90) | round(1) }}px"></div>{% endif %}
+            {% if other > 0 %}<div class="other"
+              style="height:{{ (other / peak * 90) | round(1) }}px"></div>{% endif %}
+            {% if b.ok %}<div class="ok"
+              style="height:{{ (b.ok / peak * 90) | round(1) }}px"></div>{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        <div class="xaxis">
+          <span>{{ result.timeline[0].label }}</span>
+          <span>{{ result.timeline[result.timeline|length // 2].label }}</span>
+          <span>{{ result.timeline[-1].label }}</span>
+        </div>
+        <div class="legend">
+          <span><i style="background:var(--high)"></i>failed logins</span>
+          <span><i style="background:var(--low)"></i>successful logins</span>
+          <span><i style="background:var(--accent);opacity:.55"></i>other events</span>
+        </div>
+      </div>
+      {% endif %}
+
+      <h2>Alerts
+        {% if result.alerts %}<span class="exports">
+          <a href="/export.csv">Export CSV</a><a href="/export.json">Export JSON</a>
+        </span>{% endif %}
+      </h2>
+      {% if result.alerts %}
+        {% for a in result.alerts %}
+        <div class="alert {{ a.severity }}">
+          <div>
+            <div class="rule"><span class="sev {{ a.severity }}">{{ a.severity }}</span>
+              &nbsp;{{ a.rule }}</div>
+            <div class="detail">{{ a.detail }}{% if a.time %} &middot;
+              {{ a.time.strftime('%b %d %H:%M') }}{% endif %}</div>
+            <div class="mitre"><a href="{{ a.technique.url }}" target="_blank"
+              rel="noopener">{{ a.technique.id }} — {{ a.technique.name }}</a></div>
+          </div>
+          <span class="ip">{{ a.ip }}</span>
+        </div>
+        {% endfor %}
+      {% else %}
+        <p class="clean">✓ No suspicious activity detected in this log.</p>
+      {% endif %}
+
+      {% if result.techniques %}
+      <h2>MITRE ATT&amp;CK coverage</h2>
+      <table>
+        <tr><th>Technique</th><th>Name</th><th>Detected by</th><th>Alerts</th></tr>
+        {% for t in result.techniques %}
+        <tr>
+          <td><a href="{{ t.url }}" target="_blank" rel="noopener">{{ t.id }}</a></td>
+          <td>{{ t.name }}</td>
+          <td class="mono">{{ t.rules }}</td>
+          <td class="count">{{ t.count }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% endif %}
+
+      <h2>Most active IPs</h2>
+      <table>
+        {% for ip, n in result.top_ips %}
+        <tr><td class="ip">{{ ip }}</td><td class="count">{{ n }} events</td></tr>
+        {% endfor %}
+      </table>
+    {% endif %}
+  {% endif %}
+</main>
+</body>
+</html>
