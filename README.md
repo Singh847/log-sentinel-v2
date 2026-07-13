@@ -118,7 +118,4 @@ ATT&CK mapping — not a production SIEM. Real deployments use Splunk, Elastic
 Security or Wazuh, but the detection logic here mirrors what those tools do.
  
 
- #screenshot
- ![alt text](image.png)
- ![alt text](image-1.png)
- ![alt text](image-2.png)
+ 
